@@ -152,7 +152,7 @@ def _schema(coordinator: NestCoordinator, language: str) -> dict[str, Any]:
 def _profile(coordinator: NestCoordinator, language: str) -> dict[str, Any]:
     """What differs between the kinds of unit and is not a register."""
     current = coordinator.registers.find("CurrentOperatingMode")
-    names = current.option_labels(language) if current else {}
+    names = {**(current.option_labels(language) if current else {}), **coordinator.mode_labels(language)}
     return {
         "model": coordinator.model,
         "model_name": MODEL_NAMES[coordinator.model],
@@ -161,6 +161,7 @@ def _profile(coordinator: NestCoordinator, language: str) -> dict[str, Any]:
         "auto": coordinator.has_auto,
         "schedule": coordinator.has_schedule,
         "target_limits": coordinator.target_limits,
+        "kitchen": {str(mode): list(speeds) for mode, speeds in coordinator.kitchen_speeds.items()},
     }
 
 
@@ -179,7 +180,7 @@ def _status(coordinator: NestCoordinator) -> dict[str, Any]:
     words = {r.name: coordinator.raw(r) for r in coordinator.registers.datapoints.values() if r.fault and r.bits}
     return {
         "available": coordinator.last_update_success,
-        "virtual": coordinator.data.virtual,
+        "virtual": {**coordinator.data.virtual, "mode": coordinator.current_mode()},
         "faults": coordinator.data.faults,
         "words": words,
     }
@@ -390,7 +391,7 @@ async def ws_pin_set(
         vol.Required("type"): f"{DOMAIN}/control",
         ENTRY_ID: str,
         vol.Required("action"): vol.In(["set_mode", "set_auto", "sync_clock"]),
-        vol.Optional("mode"): vol.All(int, vol.Range(min=0, max=5)),
+        vol.Optional("mode"): vol.All(int, vol.Range(min=0, max=6)),
     }
 )
 @websocket_api.async_response

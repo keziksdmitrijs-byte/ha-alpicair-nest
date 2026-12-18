@@ -94,7 +94,9 @@
               "economy": "Economy",
               "comfort": "Comfort",
               "boost": "Boost",
-              "kitchen_hood": "Kitchen hood"
+              "kitchen_hood": "Kitchen hood",
+              "kitchen_1": "Kitchen 1",
+              "kitchen_2": "Kitchen 2"
             }
           }
         }

@@ -94,7 +94,9 @@
               "economy": "Эконом",
               "comfort": "Комфорт",
               "boost": "Буст",
-              "kitchen_hood": "Кухонная вытяжка"
+              "kitchen_hood": "Кухонная вытяжка",
+              "kitchen_1": "Кухня 1",
+              "kitchen_2": "Кухня 2"
             }
           }
         }

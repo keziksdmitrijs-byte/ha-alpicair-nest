@@ -65,7 +65,26 @@ OPERATING_MODES: Final = ("standby", "unoccupied", "economy", "comfort", "boost"
 BOOST: Final = 4
 
 # NEST (MCB controller): what its table does not say by name
-NEST_OPERATING_MODES: Final = ("standby", "building_protection", "economy", "comfort", "boost")
+NEST_OPERATING_MODES: Final = (
+    "standby",
+    "building_protection",
+    "economy",
+    "comfort",
+    "boost",
+    "kitchen_1",
+    "kitchen_2",
+)
+# a NEST has no kitchen mode of its own: its two are the fan speeds of the remote speed switch,
+# which the integration sets and turns on by making the contact normally closed while nothing is wired to it
+NEST_KITCHEN_SPEEDS: Final = {5: (70, 30), 6: (100, 20)}  # supply %, extract %
+NEST_KITCHEN_NAMES: Final = {
+    "en": {5: "Kitchen 1", 6: "Kitchen 2"},
+    "ru": {5: "Кухня 1", 6: "Кухня 2"},
+    "lv": {5: "Virtuve 1", 6: "Virtuve 2"},
+}
+NEST_SPEED_SWITCH_OWN_SPEED: Final = 2  # a switch, own speed
+NEST_CONTACT_OPEN: Final = 0
+NEST_CONTACT_CLOSED: Final = 1
 NEST_TARGET_LIMITS: Final = (16.0, 30.0)
 NEST_HR_MODE: Final = 1
 NEST_HR_CLOCK_DATE: Final = 100  # year, month, day

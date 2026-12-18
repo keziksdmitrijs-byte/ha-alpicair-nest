@@ -1325,9 +1325,14 @@ class AlpicAirNestWall extends HTMLElement {
 
   // mode is the mode the unit is in; shown is what the mode button says: the mode just picked until
   // the unit has answered, then what the unit is busy with on the way there, then the mode itself
+  // the integration's own modes (a NEST's kitchen modes) are not among the unit's readings
+  _currentMode() {
+    return or(this._status.virtual.mode, this._dp.CurrentOperatingMode);
+  }
+
   _modeState() {
     const t = this._t;
-    const mode = this._modeName(this._dp.CurrentOperatingMode);
+    const mode = this._modeName(this._currentMode());
     const how = { 0: t.onSchedule, 1: t.manual, 2: t.temporary }[this._sp.ControlMode];
     const shown = this._pendingMode ? this._modeName(this._pendingMode.mode) : this._busy() || mode;
     return { mode, shown, how: how || "" };
@@ -1437,7 +1442,7 @@ class AlpicAirNestWall extends HTMLElement {
   _sheetMode() {
     const t = this._t;
     const auto = this._sp.ControlMode === 0 && !this._pendingMode;
-    const current = this._pendingMode ? this._pendingMode.mode : this._dp.CurrentOperatingMode;
+    const current = this._pendingMode ? this._pendingMode.mode : this._currentMode();
     const pick = (mode, label, cls = "") => `<button class="pick ${cls} ${!auto && mode === current ? "on" : ""}" data-mode="${mode}">
       <b>${esc(label)}</b><span>${esc(mode ? this._modeFacts(mode) : "")}</span></button>`;
     return `<div class="sheet-head"><b>${esc(t.mode)}</b><span>${esc(t.closesOnPick)}</span></div>
@@ -1873,7 +1878,7 @@ class AlpicAirNestWall extends HTMLElement {
 
   _view_modes() {
     const t = this._t;
-    const icons = { 1: "moon", 2: "leaf", 3: "person", 4: "rocket", 5: "hood" };
+    const icons = { 1: "moon", 2: "leaf", 3: "person", 4: "rocket", 5: "hood", 6: "hood" };
     const card = (mode) => `<button class="mode" data-mode="${mode}">
       <div class="box">${icon(icons[mode])}</div><div><b>${esc(this._modeName(mode))}</b><span id="m-${mode}"></span></div></button>`;
     const auto = `<button class="mode span" data-do="auto"><div class="box">${icon("calendar")}</div>
@@ -1887,6 +1892,9 @@ class AlpicAirNestWall extends HTMLElement {
   }
 
   _modeFacts(mode) {
+    // a NEST's kitchen modes: the speeds the integration sets, supply and extract
+    const kitchen = (this._profile.kitchen || {})[mode];
+    if (kitchen) return kitchen.map((speed) => `${this._number(speed)} %`).join(" / ");
     const suffix = { 1: "Unoccupied", 2: "Economy", 3: "Comfort" }[mode];
     const fan = this._setpoints[this._fanName(mode, 1)];
     const speed = fan ? this._setting(fan) : "";
@@ -1903,7 +1911,7 @@ class AlpicAirNestWall extends HTMLElement {
   _refreshModes() {
     const root = this.shadowRoot;
     const auto = this._sp.ControlMode === 0 && !this._pendingMode;
-    const current = this._pendingMode ? this._pendingMode.mode : this._dp.CurrentOperatingMode;
+    const current = this._pendingMode ? this._pendingMode.mode : this._currentMode();
     const button = root.querySelector('[data-do="auto"]');
     if (button) button.classList.toggle("on", auto);
     root.querySelectorAll("[data-mode]").forEach((node) => {

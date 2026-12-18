@@ -94,7 +94,9 @@
               "economy": "Ekonomija",
               "comfort": "Komforts",
               "boost": "Boost",
-              "kitchen_hood": "Virtuves tvaika nosūcējs"
+              "kitchen_hood": "Virtuves tvaika nosūcējs",
+              "kitchen_1": "Virtuve 1",
+              "kitchen_2": "Virtuve 2"
             }
           }
         }

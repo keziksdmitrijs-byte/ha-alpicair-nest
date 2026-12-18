@@ -258,6 +258,10 @@ class Simulator:
         if address == self.addresses["BoostMode_Active"]:
             chosen = self.holding[self.addresses["OperatingMode"]]
             self.input[mode], self.input[state] = (4, 7) if value else (chosen, chosen)
+        elif address == self.addresses["Remote_Custom_Fans_Speed_Switch_Contact"]:
+            # nothing is wired to the input: normally closed reads as the switch being on
+            own_speed = self.holding[self.addresses["Remote_Custom_Fans_Speed_Switch_Type"]] in (1, 2)
+            self.discrete[self.addresses_dp["Status_Remote_Custom_Fans_Speed_Switch"]] = int(bool(value) and own_speed)
         elif address == self.addresses["Filter_Reset"] and value:
             period = self.holding[self.addresses["Filter_TimerPeriod_Days"]]
             self.input[self.addresses_dp["Filter_RemainingDays"]] = period

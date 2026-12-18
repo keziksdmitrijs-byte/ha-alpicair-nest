@@ -232,7 +232,14 @@ async def test_climate(hass, nest_loaded, nest_unit) -> None:
     unit = nest_unit
     state = hass.states.get("climate.alpicair_nest")
     assert state.state == HVACMode.FAN_ONLY
-    assert state.attributes["preset_modes"] == ["building_protection", "economy", "comfort", "boost"]
+    assert state.attributes["preset_modes"] == [
+        "building_protection",
+        "economy",
+        "comfort",
+        "boost",
+        "kitchen_1",
+        "kitchen_2",
+    ]
     assert state.attributes["preset_mode"] == "comfort"
     assert state.attributes["temperature"] == 21.0
     assert state.attributes["current_temperature"] == 19.3
@@ -266,6 +273,54 @@ async def test_climate(hass, nest_loaded, nest_unit) -> None:
     assert hass.states.get("climate.alpicair_nest").state == HVACMode.OFF
     await call("turn_on")
     assert unit.holding[unit.addresses["OperatingMode"]] == 3
+
+
+async def test_kitchen_modes(hass, nest_loaded, nest_unit) -> None:
+    unit = nest_unit
+    contact = unit.addresses["Remote_Custom_Fans_Speed_Switch_Contact"]
+    supply = unit.addresses["Remote_Custom_Fans_Speed_Switch_Supply_Air_Flow"]
+    extract = unit.addresses["Remote_Custom_Fans_Speed_Switch_Extract_Air_Flow"]
+
+    async def preset(mode: str) -> None:
+        await hass.services.async_call(
+            "climate", "set_preset_mode", {"entity_id": "climate.alpicair_nest", "preset_mode": mode}, blocking=True
+        )
+        await hass.async_block_till_done()
+
+    # the speeds go in first, then the switch is turned on; the unit's mode stays
+    await preset("kitchen_1")
+    assert (unit.holding[supply], unit.holding[extract]) == (70, 30)
+    assert unit.coil_writes[-1] == (contact, 1)
+    assert unit.holding[unit.addresses["OperatingMode"]] == 3
+    assert unit.discrete[unit.addresses_dp["Status_Remote_Custom_Fans_Speed_Switch"]] == 1
+    assert hass.states.get("climate.alpicair_nest").attributes["preset_mode"] == "kitchen_1"
+    coordinator = nest_loaded.runtime_data
+    assert coordinator.current_mode() == 5
+
+    # from one kitchen to the other only the speeds change: the switch is already on
+    unit.coil_writes.clear()
+    await preset("kitchen_2")
+    assert (unit.holding[supply], unit.holding[extract]) == (100, 20)
+    assert unit.coil_writes == []
+    assert hass.states.get("climate.alpicair_nest").attributes["preset_mode"] == "kitchen_2"
+
+    # any other mode turns the switch off again
+    await preset("economy")
+    assert unit.coils[contact] == 0
+    assert unit.holding[unit.addresses["OperatingMode"]] == 2
+    assert hass.states.get("climate.alpicair_nest").attributes["preset_mode"] == "economy"
+
+    # from off, a kitchen mode starts the unit in Comfort
+    await hass.services.async_call("climate", "turn_off", {"entity_id": "climate.alpicair_nest"}, blocking=True)
+    await preset("kitchen_1")
+    assert unit.holding[unit.addresses["OperatingMode"]] == 3
+    assert unit.coils[contact] == 1
+
+    # and boost ends the kitchen first
+    await preset("boost")
+    assert unit.coils[contact] == 0
+    assert unit.coils[unit.addresses["BoostMode_Active"]] == 1
+    assert hass.states.get("climate.alpicair_nest").attributes["preset_mode"] == "boost"
 
 
 async def test_switch_is_a_coil(hass, nest_loaded, nest_unit) -> None:
@@ -312,11 +367,12 @@ async def test_schema(admin) -> None:
     assert result["profile"] == {
         "model": "nest",
         "model_name": "NEST",
-        "modes": ["Ожидание", "Защита здания", "Эконом", "Комфорт", "Буст"],
-        "selectable": [0, 1, 2, 3, 4],
+        "modes": ["Ожидание", "Защита здания", "Эконом", "Комфорт", "Буст", "Кухня 1", "Кухня 2"],
+        "selectable": [0, 1, 2, 3, 4, 5, 6],
         "auto": False,
         "schedule": False,
         "target_limits": [16.0, 30.0],
+        "kitchen": {"5": [70, 30], "6": [100, 20]},
     }
     names = {item["name"]: item for item in result["setpoints"]}
     assert names["AirTemp_SupplyTarget_Comfort"]["label"] == "Температура в режиме «Комфорт»"
@@ -375,7 +431,8 @@ async def test_control(admin, nest_unit) -> None:
     assert unit.holding[unit.addresses["OperatingMode"]] == 1
     assert (await _ask(admin, "control", action="set_mode", mode=4))["success"]
     assert unit.coils[unit.addresses["BoostMode_Active"]] == 1
-    assert (await _ask(admin, "control", action="set_mode", mode=5))["error"]["code"] == "invalid_value"
+    assert (await _ask(admin, "control", action="set_mode", mode=6))["success"]
+    assert unit.coils[unit.addresses["Remote_Custom_Fans_Speed_Switch_Contact"]] == 1
     assert (await _ask(admin, "control", action="set_auto"))["error"]["code"] == "invalid_value"
     assert (await _ask(admin, "schedule"))["error"]["code"] == "invalid_value"
     assert (await _ask(admin, "write", name="OperatingMode", value=2))["success"]
