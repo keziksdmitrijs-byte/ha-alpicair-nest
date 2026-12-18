@@ -242,6 +242,7 @@ h2 { margin: 0 0 10px; font-size: 16px; font-weight: 500; }
 .banner { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; padding: 10px 14px; border-radius: 10px; background: var(--nest-card); background: color-mix(in srgb, var(--nest-error) 14%, var(--nest-card)); border: 1px solid var(--nest-error); }
 .banner.info { background: var(--nest-card); background: color-mix(in srgb, var(--nest-warning) 14%, var(--nest-card)); border-color: var(--nest-warning); }
 .banner > span { flex: 1; }
+.banner[hidden] { display: none !important; }
 button.btn, input, select { font: inherit; color: inherit; }
 button.btn {
   min-height: 36px; padding: 6px 14px; border: 1px solid var(--nest-line); border-radius: 8px;
@@ -847,7 +848,8 @@ class AlpicAirNestPanel extends HTMLElement {
     const { virtual, faults } = this._status;
 
     const banner = root.getElementById("faults-banner");
-    if (banner && (faultsChanged || banner.hidden === Boolean(faults.length))) {
+    // set every time: the overview is drawn anew when its tab is opened, with the banner hidden but shown by its CSS
+    if (banner) {
       banner.hidden = !faults.length;
       banner.style.display = faults.length ? "" : "none";
       banner.firstElementChild.textContent = t.faultsActive(faults.length);
