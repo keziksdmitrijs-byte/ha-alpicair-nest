@@ -39,10 +39,15 @@ from .const import (
     MODEL_NEST_LS,
     NAME,
     NEST_COIL_CLOCK_SET,
+    NEST_CONTACT_CLOSED,
+    NEST_CONTACT_OPEN,
     NEST_HR_CLOCK_DATE,
     NEST_HR_CLOCK_TIME,
     NEST_IR_UNIT_ID,
+    NEST_KITCHEN_NAMES,
+    NEST_KITCHEN_SPEEDS,
     NEST_OPERATING_MODES,
+    NEST_SPEED_SWITCH_OWN_SPEED,
     NEST_TARGET_LIMITS,
     OPERATING_MODES,
     PIN_ROUNDS,
@@ -69,6 +74,9 @@ from .registers import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+STANDBY = 0
+COMFORT = 3
 
 SCHEDULE_REGISTERS = SCHEDULE_DAYS * SCHEDULE_EVENTS * SCHEDULE_FIELDS
 SAVE_DELAY = 30
@@ -219,6 +227,19 @@ class NestCoordinator(DataUpdateCoordinator[NestData]):
 
     def clock(self) -> dict[str, float | int | None]:
         """The unit's clock where it is not among the settings, under the names of the settings."""
+        return {}
+
+    def current_mode(self) -> int | None:
+        """The mode as the user sees it: the unit's own, or one the integration makes out of other settings."""
+        return self.value("CurrentOperatingMode")
+
+    def mode_labels(self, language: str) -> dict[int, str]:
+        """Names of the modes the unit's table does not have."""
+        return {}
+
+    @property
+    def kitchen_speeds(self) -> dict[int, tuple[int, int]]:
+        """Supply and extract fan speed of each kitchen mode the integration makes."""
         return {}
 
     def _reader(self, kind: str):
@@ -468,6 +489,8 @@ class NestCoordinator(DataUpdateCoordinator[NestData]):
 
     async def async_set_operating_mode(self, mode: int) -> None:
         """Puts the unit in a mode; the schedule keeps its hands off until it is set back to auto."""
+        if mode not in self.selectable:
+            raise ValueError(f"This unit has no mode {mode}")
         if self.value("ControlMode") != CONTROL_MANUAL:
             await self.async_write("ControlMode", CONTROL_MANUAL)
         await self.async_write("OperatingMode", mode)
@@ -557,7 +580,7 @@ class NestMcbCoordinator(NestCoordinator):
 
     model = MODEL_NEST
     modes = NEST_OPERATING_MODES
-    selectable = (0, 1, 2, 3, 4)
+    selectable = (0, 1, 2, 3, 4, 5, 6)
     has_schedule = False
     has_auto = False
     target_limits = NEST_TARGET_LIMITS
@@ -584,17 +607,60 @@ class NestMcbCoordinator(NestCoordinator):
         self._add_efficiency(data, virtual)
         data.virtual = virtual
 
+    def current_mode(self) -> int | None:
+        mode = self.value("CurrentOperatingMode")
+        if mode in (None, STANDBY, BOOST) or not self._kitchen_on():
+            return mode
+        speeds = (
+            self.value("Remote_Custom_Fans_Speed_Switch_Supply_Air_Flow"),
+            self.value("Remote_Custom_Fans_Speed_Switch_Extract_Air_Flow"),
+        )
+        for kitchen, wanted in NEST_KITCHEN_SPEEDS.items():
+            if speeds == wanted:
+                return kitchen
+        return mode
+
+    def mode_labels(self, language: str) -> dict[int, str]:
+        return NEST_KITCHEN_NAMES.get(language) or NEST_KITCHEN_NAMES["en"]
+
+    @property
+    def kitchen_speeds(self) -> dict[int, tuple[int, int]]:
+        return dict(NEST_KITCHEN_SPEEDS)
+
+    def _kitchen_on(self) -> bool:
+        """The remote speed switch, turned on by the integration rather than by a wire."""
+        return (
+            self.value("Remote_Custom_Fans_Speed_Switch_Type") == NEST_SPEED_SWITCH_OWN_SPEED
+            and self.value("Remote_Custom_Fans_Speed_Switch_Contact") == NEST_CONTACT_CLOSED
+        )
+
     async def async_set_operating_mode(self, mode: int) -> None:
-        """Puts the unit in a mode. Boost is a command of its own, and ends by itself."""
+        """Puts the unit in a mode. Boost is a command of its own, and ends by itself.
+
+        A kitchen mode keeps the mode the unit is in, Comfort when it was off, and runs the fans
+        at the kitchen's speeds through the remote speed switch.
+        """
         if mode not in self.selectable:
             raise ValueError(f"This unit has no mode {mode}")
-        if mode == BOOST:
-            await self.async_write("BoostMode_Active", 1, force=True)
+        boosting = self.value("BoostMode_Active") or self.value("CurrentOperatingMode") == BOOST
+        if boosting and mode != BOOST:
+            await self.async_write("BoostMode_Active", 0, force=True)
+        if mode in NEST_KITCHEN_SPEEDS:
+            supply, extract = NEST_KITCHEN_SPEEDS[mode]
+            if self.value("OperatingMode") in (None, STANDBY):
+                await self.async_write("OperatingMode", COMFORT)
+            await self.async_write("Remote_Custom_Fans_Speed_Switch_Type", NEST_SPEED_SWITCH_OWN_SPEED)
+            await self.async_write("Remote_Custom_Fans_Speed_Switch_Supply_Air_Flow", supply)
+            await self.async_write("Remote_Custom_Fans_Speed_Switch_Extract_Air_Flow", extract)
+            await self.async_write("Remote_Custom_Fans_Speed_Switch_Contact", NEST_CONTACT_CLOSED)
         else:
-            if self.value("BoostMode_Active") or self.value("CurrentOperatingMode") == BOOST:
-                await self.async_write("BoostMode_Active", 0, force=True)
-            await self.async_write("OperatingMode", mode)
-        await self._read_now("CurrentOperatingMode", "SystemState")
+            if self.value("Remote_Custom_Fans_Speed_Switch_Contact") == NEST_CONTACT_CLOSED:
+                await self.async_write("Remote_Custom_Fans_Speed_Switch_Contact", NEST_CONTACT_OPEN)
+            if mode == BOOST:
+                await self.async_write("BoostMode_Active", 1, force=True)
+            else:
+                await self.async_write("OperatingMode", mode)
+        await self._read_now("CurrentOperatingMode", "SystemState", "Status_Remote_Custom_Fans_Speed_Switch")
         await self.async_request_refresh()
 
     async def async_set_auto(self) -> None:

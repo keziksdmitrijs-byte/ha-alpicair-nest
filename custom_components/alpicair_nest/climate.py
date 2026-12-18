@@ -66,6 +66,11 @@ class NestClimate(NestEntity, ClimateEntity):
     def _mode(self) -> int | None:
         return self.coordinator.value("CurrentOperatingMode")
 
+    @property
+    def _shown_mode(self) -> int | None:
+        """The mode with the integration's own kitchen modes among them."""
+        return self.coordinator.current_mode()
+
     def _target_name(self) -> str:
         suffix = TARGET_SUFFIX.get(self._mode, "Comfort")
         name = f"AirTemp_{'Extract' if self._extract_control else 'Supply'}Target_{suffix}"
@@ -123,7 +128,7 @@ class NestClimate(NestEntity, ClimateEntity):
     def preset_mode(self) -> str | None:
         if self.coordinator.value("ControlMode") == CONTROL_AUTO:
             return PRESET_SCHEDULE
-        mode = self._mode
+        mode = self._shown_mode
         if mode in (None, STANDBY) or not 0 <= mode < len(self.coordinator.modes):
             return None
         return self.coordinator.modes[mode]

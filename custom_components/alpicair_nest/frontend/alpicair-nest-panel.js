@@ -863,14 +863,16 @@ class AlpicAirNestPanel extends HTMLElement {
 
     const pending = this._pendingMode;
     const auto = sp.ControlMode === 0 && !pending;
-    const current = pending ? pending.mode : dp.CurrentOperatingMode;
+    // the integration's own modes (a NEST's kitchen modes) are not among the unit's readings
+    const unitMode = or(virtual.mode, dp.CurrentOperatingMode);
+    const current = pending ? pending.mode : unitMode;
     const autoButton = root.querySelector('[data-action="auto"]');
     if (autoButton) autoButton.setAttribute("aria-pressed", String(auto));
     root.querySelectorAll('[data-action="mode"]').forEach((button) => {
       button.setAttribute("aria-pressed", String(!auto && Number(button.dataset.mode) === current));
     });
     const how = { 0: t.onSchedule, 1: t.manual, 2: t.temporary }[sp.ControlMode];
-    const shown = pending ? this._modeName(pending.mode) : this._busy() || this._modeName(dp.CurrentOperatingMode);
+    const shown = pending ? this._modeName(pending.mode) : this._busy() || this._modeName(unitMode);
     const state = `${shown}${how && !pending ? ` · ${how}` : ""}`;
     root.getElementById("now").textContent = `${t.now}: ${state}`;
     if (this._compact) root.getElementById("title").textContent = state;
